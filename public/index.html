@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attendance Agent</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #101d24; color: #edf3f2; }
+    main { max-width: 660px; margin: 12vh auto; padding: 32px; }
+    .label { color: #8ed5bd; letter-spacing: .16em; font-size: .75rem; font-weight: 700; }
+    h1 { font-size: clamp(2.2rem, 7vw, 3.6rem); letter-spacing: -.04em; line-height: 1.1; margin: 24px 0; }
+    p { color: #b5c5cc; line-height: 1.7; }
+    .schedule { display: flex; flex-wrap: wrap; gap: 24px; margin: 40px 0 24px; }
+    .schedule div { flex: 1; min-width: 180px; border-top: 1px solid #3b515b; padding-top: 20px; }
+    .schedule span { display: block; color: #b5c5cc; font-size: .85rem; margin-bottom: 8px; }
+    .schedule strong { font-size: 2rem; font-weight: 500; }
+    small { color: #8ed5bd; }
+    footer { margin-top: 48px; border-top: 1px solid #3b515b; padding-top: 20px; font-size: .85rem; }
+    a { color: #8ed5bd; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="label">JISR INTEGRATION</div>
+    <h1>Your attendance schedule.</h1>
+    <p>A small service for two scheduled attendance submissions each working day.</p>
+    <section class="schedule" aria-label="Attendance schedule">
+      <div><span>Check in</span><strong>09:30 AM</strong></div>
+      <div><span>Check out</span><strong>06:00 PM</strong></div>
+    </section>
+    <small>Saturday–Thursday · Riyadh time · Friday off</small>
+    <footer>
+      <p>This page describes the configured schedule. It does not show whether automation is enabled or whether Jisr has processed attendance.</p>
+      <p><a href="/api/health">Check service health</a> · View execution results in your Vercel logs and Jisr account.</p>
+    </footer>
+  </main>
+</body>
+</html>

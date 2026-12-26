@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "functions": {
+    "api/*.py": {
+      "maxDuration": 60
+    }
+  },
+  "crons": [
+    { "path": "/api/check_in", "schedule": "30 6 * * 0-4,6" },
+    { "path": "/api/check_out", "schedule": "0 15 * * 0-4,6" }
+  ]
+}

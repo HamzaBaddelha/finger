@@ -1,0 +1,6 @@
+[project]
+name = "jisr-attendance-agent"
+version = "0.1.0"
+description = "Scheduled Jisr attendance integration for Vercel"
+requires-python = ">=3.12,<3.13"
+dependencies = []
