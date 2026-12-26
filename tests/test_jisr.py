@@ -1,11 +1,12 @@
+import json
 import unittest
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from agent.errors import ConfigurationError, UpstreamError
-from agent.jisr import JisrClient
+from agent.errors import ConfigurationError, IdentityMismatch, UpstreamError
+from agent.jisr import JisrClient, profile_matches
 
 
 class FakeTransport:
@@ -221,6 +222,150 @@ class JisrTests(unittest.TestCase):
                 with self.assertRaises(ConfigurationError):
                     JisrClient(self.settings, transport).list_punches(status="success", from_time=start, to_time=end, page=page)
                 self.assertEqual(transport.calls, [])
+
+    def test_connect_matches_all_fields_and_returns_only_safe_profile(self):
+        record = employee(email="employee@example.com", personal_email="private@example.com",
+                          document_number="2123456789")
+        transport = FakeTransport(AUTH, employee_page([record]))
+        profile = JisrClient(self.settings, transport).verify_connection(
+            " example  EMPLOYEE ", " EMPLOYEE@example.com ", "00199", "2123456789")
+        self.assertEqual(profile, {"full_name": "Example Employee", "email": "employee@example.com",
+                                  "employee_code": "00199", "employee_uuid": "employee-1", "iqama_last4": "6789"})
+        self.assertNotIn("2123456789", json.dumps(profile))
+        self.assertNotIn("document_number", profile)
+        self.assertNotIn("personal_email", profile)
+
+    def test_connect_accepts_documented_personal_email_and_arabic_name(self):
+        record = employee(full_name_ar="محمد أحمد", email=None, personal_email="person@example.com",
+                          document_number="2123456789")
+        client = JisrClient(self.settings, FakeTransport(AUTH, employee_page([record])))
+        result = client.verify_connection("محمد أحمد", "Person@Example.com", "00199", "2123456789")
+        self.assertEqual(result["full_name"], "محمد أحمد")
+        self.assertEqual(result["email"], "person@example.com")
+
+    def test_connect_rejects_every_mismatch_without_revealing_identity(self):
+        fields = ["Example Employee", "employee@example.com", "00199", "2123456789"]
+        wrong = ["Wrong Person", "wrong@example.com", "199", "2123456780"]
+        record = employee(email=fields[1], document_number=fields[3])
+        for position in range(4):
+            args = fields.copy()
+            args[position] = wrong[position]
+            with self.subTest(field=position):
+                client = JisrClient(self.settings, FakeTransport(AUTH, employee_page([record])))
+                with self.assertRaises(IdentityMismatch) as raised:
+                    client.verify_connection(*args)
+                for private in fields + wrong:
+                    self.assertNotIn(private, str(raised.exception))
+
+    def test_connect_does_not_combine_identity_fields_from_different_people(self):
+        records = [employee(email="wrong@example.com", document_number="2123456789"),
+                   employee(code="00200", identity="employee-2", email="employee@example.com",
+                            document_number="2123456789")]
+        with self.assertRaises(IdentityMismatch):
+            JisrClient(self.settings, FakeTransport(AUTH, employee_page(records))).verify_connection(
+                "Example Employee", "employee@example.com", "00199", "2123456789")
+
+    def test_connect_rejects_inactive_missing_or_inexact_sensitive_fields(self):
+        valid = {"email": "employee@example.com", "document_number": "2123456789"}
+        for overrides in ({"is_active": False}, {"is_active": "true"}, {"is_active": None},
+                          {"document_number": 2123456789}, {"document_number": None},
+                          {"email": None}, {"id": None}, {"id": ""}):
+            with self.subTest(overrides=overrides):
+                record = employee(**(valid | overrides))
+                with self.assertRaises(IdentityMismatch):
+                    JisrClient(self.settings, FakeTransport(AUTH, employee_page([record]))).verify_connection(
+                        "Example Employee", "employee@example.com", "00199", "2123456789")
+
+    def test_connect_requires_unique_matching_record_across_every_page(self):
+        extra = {"email": "employee@example.com", "document_number": "2123456789"}
+        transport = FakeTransport(AUTH, employee_page([employee(**extra)], page=1, pages=2),
+                                  employee_page([employee(identity="employee-2", **extra)], page=2, pages=2))
+        with self.assertRaises(IdentityMismatch):
+            JisrClient(self.settings, transport).verify_connection(
+                "Example Employee", "employee@example.com", "00199", "2123456789")
+        self.assertEqual(len(transport.calls), 3)
+
+    def test_connect_invalid_input_never_reaches_network(self):
+        for position in range(4):
+            for invalid in (None, "", "   ", 123, True):
+                with self.subTest(position=position, invalid=invalid):
+                    args = ["Example Employee", "employee@example.com", "00199", "2123456789"]
+                    args[position] = invalid
+                    transport = FakeTransport()
+                    with self.assertRaises(IdentityMismatch):
+                        JisrClient(self.settings, transport).verify_connection(*args)
+                    self.assertEqual(transport.calls, [])
+
+    def test_active_directory_filters_activity_strictly_and_supports_empty_results(self):
+        records = [employee(), employee("2", is_active=False), employee("3", is_active=None)]
+        client = JisrClient(self.settings, FakeTransport(AUTH, employee_page(records)))
+        self.assertEqual([r["code"] for r in client.list_active_employees()], ["00199"])
+        empty = employee_page([], pages=0)
+        client = JisrClient(self.settings, FakeTransport(AUTH, empty))
+        self.assertEqual(client.list_active_employees(), [])
+        for invalid_total in (False, 0.0, "0"):
+            malformed = employee_page([], pages=0)
+            malformed["data"]["pagination"]["total_pages"] = invalid_total
+            with self.subTest(total_pages=invalid_total), self.assertRaises(UpstreamError):
+                JisrClient(self.settings, FakeTransport(AUTH, malformed)).list_active_employees()
+
+    def test_saved_profile_requires_uuid_code_name_email_and_active_record(self):
+        record = employee(email="employee@example.com")
+        profile = {"full_name": "Example Employee", "email": "employee@example.com",
+                   "employee_code": "00199", "employee_uuid": "employee-1", "iqama_last4": "6789"}
+        self.assertTrue(profile_matches(record, profile))
+        for overrides in ({"id": "reassigned-uuid"}, {"code": "199"}, {"full_name_en": "Different Name"},
+                          {"email": "changed@example.com"}, {"is_active": False}, {"code": True}):
+            with self.subTest(overrides=overrides):
+                self.assertFalse(profile_matches(record | overrides, profile))
+        for key in ("full_name", "email", "employee_code", "employee_uuid"):
+            with self.subTest(missing=key):
+                invalid = dict(profile)
+                del invalid[key]
+                self.assertFalse(profile_matches(record, invalid))
+
+    def test_batch_queues_distinct_events_in_one_post_and_omits_internal_person_id(self):
+        transport = FakeTransport(AUTH, {"success": True})
+        events = [{"person_id": "person-1", "employee_code": "00199", "punch_id": 1001,
+                   "occurred_at": "2026-12-26T09:30:15+03:00"},
+                  {"person_id": "person-2", "employee_code": "00200", "punch_id": 1002,
+                   "occurred_at": "2026-12-26T09:30:15+03:00"}]
+        result = JisrClient(self.settings, transport).submit_punches(events)
+        self.assertEqual(result, {"status": "accepted", "processing": "queued", "count": 2})
+        self.assertEqual(len(transport.calls), 2)
+        data = transport.calls[1][3]["data"]
+        self.assertEqual([p["emp_code"] for p in data], ["00199", "00200"])
+        self.assertEqual([p["id"] for p in data], [1001, 1002])
+        self.assertEqual(data[0]["punch_time"], events[0]["occurred_at"])
+        self.assertTrue(all(p["terminal_sn"] == "assigned-software-source" for p in data))
+        self.assertTrue(all(set(p) == {"emp_code", "id", "punch_time", "terminal_sn"} for p in data))
+
+    def test_batch_bounds_event_types_and_aware_timestamps_fail_before_network(self):
+        valid = {"employee_code": "00199", "punch_id": 1001, "occurred_at": "2026-12-26T09:30:00+03:00"}
+        invalid_events = [[], {}, [valid] * 101, [None], [valid, valid]]
+        for field, values in {"employee_code": ("", 199, True), "punch_id": (0, -1, "1001", True),
+                              "occurred_at": ("2026-12-26T09:30:00", "invalid", None, datetime.now(timezone.utc))}.items():
+            invalid_events.extend([[valid | {field: value}] for value in values])
+        for events in invalid_events:
+            with self.subTest(events=events):
+                transport = FakeTransport()
+                with self.assertRaises(ConfigurationError):
+                    JisrClient(self.settings, transport).submit_punches(events)
+                self.assertEqual(transport.calls, [])
+
+    def test_batch_maximum_size_is_accepted_and_failures_are_never_retried(self):
+        events = [{"employee_code": str(n), "punch_id": n + 1,
+                   "occurred_at": "2026-12-26T09:30:00+03:00"} for n in range(100)]
+        transport = FakeTransport(AUTH, {"success": True})
+        self.assertEqual(JisrClient(self.settings, transport).submit_punches(events)["count"], 100)
+        for response in ({"success": False, "error": "private provider error"}, {"success": 1},
+                         UpstreamError("Unknown outcome")):
+            with self.subTest(response=response):
+                transport = FakeTransport(AUTH, response)
+                with self.assertRaises(UpstreamError) as raised:
+                    JisrClient(self.settings, transport).submit_punches(events)
+                self.assertNotIn("private provider error", str(raised.exception))
+                self.assertEqual(len(transport.calls), 2)
 
 
 if __name__ == "__main__":

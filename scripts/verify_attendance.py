@@ -1,4 +1,4 @@
-"""Read Jisr processing results for this agent's two daily source IDs."""
+"""Read Jisr processing results using a connected person's stored source IDs."""
 import argparse
 from datetime import date, datetime, time, timedelta
 import json
@@ -6,16 +6,21 @@ import time as clock
 
 from agent.config import Settings
 from agent.errors import ConfigurationError, UpstreamError
-from agent.jisr import JisrClient
+from agent.jisr import JisrClient, profile_matches
+from agent.registry import Registry
 from agent.schedule import RIYADH, source_event_id
 from scripts.env import load_local_env
 
 
-def verify(client, code, day, terminal_sn=None):
+def verify(client, code, day, terminal_sn=None, event_ids=None):
     start = datetime.combine(day, time.min, RIYADH)
     end = start + timedelta(days=1) - timedelta(seconds=1)
-    expected = {source_event_id(action, start): action for action in ("check_in", "check_out")}
-    outcomes = {action: "not_found_or_pending" for action in expected.values()}
+    expected = ({source_event_id(action, start): action for action in ("check_in", "check_out")}
+                if event_ids is None else event_ids)
+    outcomes = {action: ("not_found_or_pending" if action in expected.values() else "not_submitted")
+                for action in ("check_in", "check_out")}
+    if not expected:
+        return outcomes
     started = clock.monotonic()
     for status in ("success", "failed"):
         page = 1
@@ -55,14 +60,25 @@ def verify(client, code, day, terminal_sn=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", type=date.fromisoformat, default=datetime.now(RIYADH).date())
+    parser.add_argument("--employee-code", help="Required when more than one person is connected.")
     args = parser.parse_args()
     load_local_env()
     settings = Settings.from_env()
     settings.validate_jisr()
-    settings.validate_identity()
+    settings.validate_storage()
+    registry = Registry(settings)
+    people = registry.list_people()
+    selected = [person for person in people if person["employee_code"] == args.employee_code] if args.employee_code else people
+    if len(selected) != 1:
+        raise ConfigurationError("Choose one connected person with --employee-code.")
+    person = selected[0]
     client = JisrClient(settings)
-    code = client.resolve_employee(settings.full_name, settings.employee_code)
-    result = verify(client, code, args.date, settings.jisr_terminal_sn)
+    if sum(profile_matches(record, person) for record in client.list_active_employees()) != 1:
+        raise ConfigurationError("The saved person no longer matches an active Jisr employee.")
+    code = person["employee_code"]
+    events = {action: registry.get_event(code, action, args.date) for action in ("check_in", "check_out")}
+    expected = {str(event["punch_id"]): action for action, event in events.items() if event and "punch_id" in event}
+    result = verify(client, code, args.date, settings.jisr_terminal_sn, event_ids=expected)
     print(json.dumps({"date": args.date.isoformat(), "processing": result}, indent=2))
     print("These are import results. Check Jisr's attendance screen for final shift classification.")
 

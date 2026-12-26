@@ -18,6 +18,7 @@ class Settings:
     full_name: str = ""
     employee_code: str = ""
     cron_secret: str = field(default="", repr=False)
+    admin_secret: str = field(default="", repr=False)
     enabled: bool = True
     dry_run: bool = True
     skip_dates: frozenset[date] = frozenset()
@@ -43,6 +44,7 @@ class Settings:
             full_name=env.get("EMPLOYEE_FULL_NAME", "").strip(),
             employee_code=env.get("JISR_EMPLOYEE_CODE", "").strip(),
             cron_secret=env.get("CRON_SECRET", ""),
+            admin_secret=env.get("ADMIN_SECRET", ""),
             enabled=boolean(env, "AGENT_ENABLED", True),
             dry_run=boolean(env, "DRY_RUN", True),
             skip_dates=skip_dates,
@@ -74,15 +76,23 @@ class Settings:
         if not self.full_name or not self.employee_code:
             raise ConfigurationError("Set both EMPLOYEE_FULL_NAME and JISR_EMPLOYEE_CODE (your Jisr employee ID/number).")
 
+    def validate_admin_secret(self):
+        if len(self.admin_secret) < 32 or any(ord(c) < 33 or ord(c) > 126 for c in self.admin_secret):
+            raise ConfigurationError("Set ADMIN_SECRET to a random access key of at least 32 characters.")
+        if self.admin_secret == self.cron_secret:
+            raise ConfigurationError("ADMIN_SECRET must be different from CRON_SECRET.")
+
     def validate_live(self):
         self.validate_cron_secret()
         self.validate_jisr()
-        self.validate_identity()
         if not self.software_source_confirmed or not self.jisr_terminal_sn:
             raise ConfigurationError(
                 "Confirm Jisr supports this software source, then set "
                 "JISR_SOFTWARE_SOURCE_CONFIRMED=true and JISR_TERMINAL_SN."
             )
+        self.validate_storage()
+
+    def validate_storage(self):
         try:
             url = urlsplit(self.redis_url)
             port = url.port

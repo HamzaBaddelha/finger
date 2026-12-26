@@ -8,7 +8,7 @@ Jisr's [API setup guide](https://jisr.zendesk.com/hc/en-sa/articles/155306210478
 | --- | --- |
 | Authenticate | `POST /openapi/v1/auth`; headers `slug`, `api-key`, `secret`, `api-version: 1`. Optional source is `open_api`. Successful JSON `data` contains the access token. |
 | Authenticated requests | Send `Access-Token`, `slug`, and `api-version: 1`. |
-| Identify employee | `GET /openapi/v1/employees?status=active&page=1&rpp=100`; read `data.employees` and `data.pagination`. Match `full_name_en` or `full_name_ar` together with the exact employee `code` (employee number). No full-name/code query filter is documented. |
+| Identify employee | `GET /openapi/v1/employees?status=active&page=1&rpp=100`; read `data.employees` and `data.pagination`. Match `full_name_en` or `full_name_ar`, exact employee `code`, work `email` or `personal_email`, and `document_number` (Iqama/national ID) on the same record with `is_active: true`. No query filters for these identity fields are documented. |
 | Submit | `POST /openapi/v1/attendance_logs`; JSON `data` array of up to 100 objects with `punch_time`, `terminal_sn`, integer `id`, and **string** `emp_code`. |
 | Verify processing | `GET /openapi/v1/attendance_logs?status=success` or `status=failed`; add `from`, `to`, `page`, `limit` (maximum 100). Correlate `employee_code` and `clocking_id`, not the returned internal `id`. |
 

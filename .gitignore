@@ -11,3 +11,5 @@ htmlcov/
 dist/
 build/
 node_modules/
+.validation/
+.preview-test-*

@@ -3,37 +3,119 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Attendance Agent</title>
-  <style>
-    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-    body { margin: 0; background: #101d24; color: #edf3f2; }
-    main { max-width: 660px; margin: 12vh auto; padding: 32px; }
-    .label { color: #8ed5bd; letter-spacing: .16em; font-size: .75rem; font-weight: 700; }
-    h1 { font-size: clamp(2.2rem, 7vw, 3.6rem); letter-spacing: -.04em; line-height: 1.1; margin: 24px 0; }
-    p { color: #b5c5cc; line-height: 1.7; }
-    .schedule { display: flex; flex-wrap: wrap; gap: 24px; margin: 40px 0 24px; }
-    .schedule div { flex: 1; min-width: 180px; border-top: 1px solid #3b515b; padding-top: 20px; }
-    .schedule span { display: block; color: #b5c5cc; font-size: .85rem; margin-bottom: 8px; }
-    .schedule strong { font-size: 2rem; font-weight: 500; }
-    small { color: #8ed5bd; }
-    footer { margin-top: 48px; border-top: 1px solid #3b515b; padding-top: 20px; font-size: .85rem; }
-    a { color: #8ed5bd; }
-  </style>
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Connect your team to a verified Jisr attendance schedule.">
+  <title>Attendance Agent · Jisr</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
 </head>
 <body>
-  <main>
-    <div class="label">JISR INTEGRATION</div>
-    <h1>Your attendance schedule.</h1>
-    <p>A small service for two scheduled attendance submissions each working day.</p>
-    <section class="schedule" aria-label="Attendance schedule">
-      <div><span>Check in</span><strong>09:30 AM</strong></div>
-      <div><span>Check out</span><strong>06:00 PM</strong></div>
-    </section>
-    <small>Saturday–Thursday · Riyadh time · Friday off</small>
-    <footer>
-      <p>This page describes the configured schedule. It does not show whether automation is enabled or whether Jisr has processed attendance.</p>
-      <p><a href="/api/health">Check service health</a> · View execution results in your Vercel logs and Jisr account.</p>
-    </footer>
-  </main>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Attendance Agent home">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span>Attendance <strong>Agent</strong><small>CONNECTED WITH JISR</small></span>
+      </a>
+      <div class="topbar-actions">
+        <span class="timezone"><span class="small-dot" aria-hidden="true"></span>Riyadh · UTC+3</span>
+        <button id="logout-button" class="button button-quiet" type="button" hidden>Lock workspace</button>
+      </div>
+    </header>
+    <main id="main">
+      <section class="intro" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">ONE CONNECTION. EVERY WORKING DAY.</p>
+          <h1 id="page-title">Attendance, on schedule.</h1>
+          <p class="intro-copy">Verify your people once. Keep their attendance connected to a consistent daily schedule.</p>
+        </div>
+        <div class="schedule-card" aria-label="Daily attendance schedule">
+          <div class="schedule-times">
+            <div><span class="schedule-label"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9m-3-3 3 3 3-3M4 14v3h12v-3"/></svg>Check in</span><strong>09:30 <small>AM</small></strong></div>
+            <span class="schedule-divider" aria-hidden="true"></span>
+            <div><span class="schedule-label"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12V3m-3 3 3-3 3 3M4 14v3h12v-3"/></svg>Check out</span><strong>06:00 <small>PM</small></strong></div>
+          </div>
+          <p><span class="small-dot" aria-hidden="true"></span>Saturday–Thursday <span class="schedule-note">Friday off</span></p>
+        </div>
+      </section>
+      <div id="session-loading" class="loading-session" role="status"><span class="spinner" aria-hidden="true"></span>Opening your workspace…</div>
+      <section id="access-section" class="access-panel" aria-labelledby="access-title" hidden>
+        <div class="access-intro">
+          <span class="icon-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg></span>
+          <p class="eyebrow">YOUR PRIVATE WORKSPACE</p>
+          <h2 id="access-title">Let’s get connected.</h2>
+          <p>Use your workspace access key to securely add people and manage their Jisr connection.</p>
+          <div class="access-detail"><span class="checkmark" aria-hidden="true">✓</span>Details are verified against Jisr before anyone is connected.</div>
+        </div>
+        <form id="access-form" class="access-form">
+          <label for="access-key">Workspace access key</label>
+          <input id="access-key" name="access_key" type="password" autocomplete="current-password" required maxlength="512" aria-describedby="access-help">
+          <p id="access-help" class="field-help">Use the admin access key configured for this workspace.</p>
+          <button id="access-button" class="button button-primary button-wide" type="submit"><span>Open workspace</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></button>
+          <p id="access-message" class="form-message" role="alert" hidden></p>
+          <p class="privacy-note"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 6 3v5c0 4-6 7-6 7S4 14 4 10V5l6-3Z"/><path d="m7 9 2 2 4-4"/></svg>Your access key is never saved in browser storage.</p>
+        </form>
+      </section>
+      <div id="workspace" hidden>
+        <div id="mode-banner" class="mode-banner" data-tone="neutral" role="status">
+          <span id="mode-label" class="mode-label">Checking automation</span>
+          <p id="mode-description">Loading the workspace settings.</p>
+        </div>
+        <div class="workspace-grid">
+          <section class="panel connect-panel" aria-labelledby="connect-title">
+            <div class="panel-heading"><span class="step-label">01 / CONNECT</span><span class="tiny-label">VERIFIED WITH JISR</span></div>
+            <h2 id="connect-title">Add a person.</h2>
+            <p class="panel-description">Enter the details exactly as they appear in Jisr.</p>
+            <form id="connect-form">
+              <div class="field">
+                <label for="full-name">Full name <span lang="ar" dir="rtl">الاسم الكامل</span></label>
+                <input id="full-name" name="full_name" type="text" autocomplete="name" placeholder="Full name in English or Arabic" required maxlength="160" dir="auto">
+              </div>
+              <div class="field">
+                <label for="email">Email address</label>
+                <input id="email" name="email" type="email" autocomplete="email" placeholder="name@company.com" required maxlength="254" spellcheck="false">
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="employee-code">Jisr employee ID</label>
+                  <input id="employee-code" name="employee_code" type="text" autocomplete="off" placeholder="e.g. 00123" required maxlength="80" spellcheck="false" aria-describedby="employee-help">
+                  <p id="employee-help" class="field-help">Keep any leading zeros.</p>
+                </div>
+                <div class="field">
+                  <label for="iqama-id">Iqama ID</label>
+                  <div class="input-with-action">
+                    <input id="iqama-id" name="iqama_id" type="password" inputmode="numeric" autocomplete="off" placeholder="10-digit Iqama number" required pattern="[0-9]{10}" minlength="10" maxlength="10" aria-describedby="iqama-help">
+                    <button id="toggle-iqama" class="reveal-button" type="button" aria-label="Show Iqama ID" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z"/><circle cx="10" cy="10" r="2"/></svg></button>
+                  </div>
+                  <p id="iqama-help" class="field-help">Used to verify your identity.</p>
+                </div>
+              </div>
+              <p class="identity-note"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2 6 3v5c0 4-6 7-6 7S4 14 4 10V5l6-3Z"/><path d="m7 9 2 2 4-4"/></svg>The full Iqama number is verified with Jisr and is not saved.</p>
+              <button id="connect-button" class="button button-primary button-wide" type="submit"><span>Connect to Jisr</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></button>
+              <p class="submit-help">Connecting adds this person to the schedule. It does not send an immediate punch.</p>
+              <div id="connect-message" class="connection-message" role="status" aria-live="polite" hidden></div>
+              <button id="add-another-button" class="button button-quiet button-wide" type="button" hidden>Add another person <span aria-hidden="true">+</span></button>
+            </form>
+          </section>
+          <section class="panel people-panel" aria-labelledby="people-title">
+            <div class="people-heading"><div><span class="step-label">02 / YOUR PEOPLE</span><h2 id="people-title">Connected people <span id="people-count" class="count-pill">0</span></h2></div><button id="refresh-button" class="icon-button" type="button" aria-label="Refresh connected people" title="Refresh connected people"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 7a6 6 0 1 0 .1 6M16 3v4h-4"/></svg></button></div>
+            <p class="panel-description">Everyone here has been matched to an active Jisr record.</p>
+            <div id="people-message" class="form-message" role="alert" hidden></div>
+            <div id="people-loading" class="list-loading" role="status" hidden><span class="spinner" aria-hidden="true"></span>Loading connections…</div>
+            <div id="empty-state" class="empty-state" hidden>
+              <div class="empty-art" aria-hidden="true"><span></span><svg viewBox="0 0 48 48"><circle cx="24" cy="17" r="7"/><path d="M11 39v-4c0-6 6-10 13-10s13 4 13 10v4M37 13h10m-5-5v10"/></svg></div>
+              <h3>Your first connection starts here.</h3>
+              <p>Add a person using the form. Once their details match, they’ll appear in this workspace.</p>
+              <span class="empty-caption">Up to 100 people · One shared schedule</span>
+            </div>
+            <div id="people-list" class="people-list" aria-live="polite" aria-relevant="additions removals"></div>
+            <div class="list-footnote"><span class="small-dot" aria-hidden="true"></span>A connection confirms identity. Individual punch results appear below each person.</div>
+          </section>
+        </div>
+      </div>
+    </main>
+    <footer class="footer"><span>Attendance Agent <span class="footer-separator">/</span> Jisr integration</span><span>Scheduled in Riyadh time <a href="/api/health" target="_blank" rel="noopener">Service health <span aria-hidden="true">↗</span></a></span></footer>
+  </div>
+  <noscript><p class="noscript">Enable JavaScript to connect and manage people. No attendance connection can be created from this page without it.</p></noscript>
 </body>
 </html>

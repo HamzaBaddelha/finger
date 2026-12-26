@@ -31,6 +31,19 @@ class FakeClient:
 
 
 class VerificationTests(unittest.TestCase):
+    def test_saved_counter_ids_are_used_instead_of_legacy_date_ids(self):
+        client = FakeClient({("success", 1): page([punch(42), punch()]),
+                             ("failed", 1): page([punch(43)])})
+        self.assertEqual(verify(client, "00199", DAY, SOURCE,
+                                event_ids={"42": "check_in", "43": "check_out"}),
+                         {"check_in": "success", "check_out": "failed"})
+
+    def test_no_saved_events_does_not_query_jisr(self):
+        client = FakeClient()
+        self.assertEqual(verify(client, "00199", DAY, SOURCE, event_ids={}),
+                         {"check_in": "not_submitted", "check_out": "not_submitted"})
+        self.assertEqual(client.calls, [])
+
     def test_success_and_failed_results_for_expected_source(self):
         client = FakeClient({("success", 1): page([punch()]),
                              ("failed", 1): page([punch(2026122602)])})

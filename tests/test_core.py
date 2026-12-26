@@ -109,14 +109,14 @@ class ConfigurationTests(unittest.TestCase):
             with self.subTest(env=env), self.assertRaises(ConfigurationError):
                 Settings.from_env(env)
 
-    def test_live_requires_credentials_identity_source_and_storage(self):
-        for overrides in ({"jisr_api_key": ""}, {"full_name": ""}, {"employee_code": ""},
-                          {"full_name": "", "employee_code": ""},
+    def test_live_requires_credentials_source_and_storage(self):
+        for overrides in ({"jisr_api_key": ""},
                           {"software_source_confirmed": False}, {"jisr_terminal_sn": ""},
                           {"redis_token": ""}):
             with self.subTest(overrides=overrides), self.assertRaises(ConfigurationError):
                 live_settings(**overrides).validate_live()
         live_settings().validate_live()
+        live_settings(full_name="", employee_code="").validate_live()
 
     def test_employee_number_remains_a_string_with_leading_zeros(self):
         settings = Settings.from_env({"EMPLOYEE_FULL_NAME": " Test Employee ",

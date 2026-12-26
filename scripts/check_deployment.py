@@ -142,7 +142,9 @@ def _check_live_settings(root: Path, failures: list[str]) -> None:
         from scripts.env import load_local_env
 
         load_local_env(root / ".env.local")
-        Settings.from_env().validate_live()
+        settings = Settings.from_env()
+        settings.validate_live()
+        settings.validate_admin_secret()
     except Exception as exc:
         failures.append(f"Live settings are not ready: {type(exc).__name__}: {exc}")
     finally:

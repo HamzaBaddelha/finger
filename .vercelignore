@@ -6,3 +6,5 @@ tests
 scripts
 docs
 README.md
+.validation
+.preview-test-*

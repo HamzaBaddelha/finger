@@ -1,126 +1,118 @@
-# Jisr attendance agent
+# Jisr attendance workspace
 
-A small Python 3.12 service prepared for Vercel. It schedules attendance imports at **09:30 AM** and **06:00 PM**, **Saturday through Thursday**, in **Riyadh time (UTC+03:00)**. Friday is always skipped. No AI model, subscription to an AI API, or continuously running Python process is needed.
+A Python 3.12 service and private web dashboard for connecting up to **100 people** to scheduled Jisr attendance imports. Check-in is **09:30 AM**, check-out is **06:00 PM**, **Saturday through Thursday**, in **Riyadh time (UTC+03:00)**. Friday is skipped.
 
-**Current state:** implemented and runnable in dry-run mode, with credentials left blank. Live Jisr access and a Vercel production build have not been tested. There are no real attendance writes in the tests or offline demo.
+## Connect people in the website
 
-## What Jisr supports
+1. Unlock the workspace with the server's `ADMIN_SECRET` access key.
+2. Enter the person's **full name**, **email**, **Jisr employee ID/number**, and **Iqama ID**.
+3. Click **Connect**. The server checks all four fields against the **same active Jisr employee**, then saves the verified connection in Redis.
+4. Success shows **Connected successfully**; reconnecting an existing record shows **Already connected successfully**. Missing configuration, mismatched details, Jisr failures, or storage failures show errors instead.
+5. Add another person using the same form. Connections survive page refreshes and deployments. Disconnect a person to stop future scheduled attempts.
 
-The [official Jisr API](https://openapi.jisr.net/index.html) accepts attendance **imports**, containing an employee code, a timestamp, a source/device serial, and an integer source event ID. It does not document separate employee check-in/check-out endpoints. Jisr's shift configuration determines how the two punches are interpreted.
+Email may match the work email (`email`) or `personal_email` in Jisr. The Jisr ID is the employee `code`, preserving leading zeros; it is separate from the Iqama (`document_number`) and internal UUID. Name matching supports English or Arabic names, letter case and extra whitespace. Iqama must contain 10 digits and match exactly. There is no fuzzy identity matching.
 
-Enter your **full name and Jisr employee ID/number** once. The employee number is Jisr's employee **code**; preserve any leading zeros. Before each live submission, the app checks that both values match one active employee. Organization API access is still required. A Jisr administrator must supply a scoped API key and secret with employee-list and attendance-log permissions, as described in the [Jisr setup guide](https://jisr.zendesk.com/hc/en-sa/articles/15530621047825-Open-APIs-for-Integrating-with-Jisr).
+**Connect verifies and saves a person; it does not punch immediately.** The next eligible scheduled job uses the connection. In dry-run mode, the dashboard explicitly states that live punches are disabled. The list shows each person's last attempt; `accepted` means queued by Jisr, not final attendance confirmation.
 
-Before live mode, confirm with Jisr that your tenant accepts this software as an attendance source and obtain its accepted source serial. The public documentation describes device-generated events; it does **not** establish support for unattended scheduled software punches. If your tenant requires a physical terminal or mobile GPS check-in, this integration cannot substitute for that requirement. `JISR_SOFTWARE_SOURCE_CONFIRMED` records that integration compatibility decision.
+The full Iqama number is used only for verification and is never stored or returned. Only its last four digits are kept. Names and emails are stored in the private Redis registry. Management endpoints require an HttpOnly session cookie; access keys are not saved in browser storage. Changing `ADMIN_SECRET` invalidates existing sessions. Sessions expire after eight hours.
 
-The public spec's description lists `https://api.jisr.net` and Saudi-hosted `https://api.jisr.net.sa/api`; another field lists `https://apis.jisr.net/api`. This implementation accepts these three documented addresses. Confirm the correct address for your tenant; they should not be treated as interchangeable.
-
-See [API research notes](docs/research/jisr-api-notes.md) for the exact authentication and payload contract.
-
-## Quick start without credentials
-
-Run these commands from this folder:
+## Configure the server
 
 ```powershell
 python -m scripts.setup
-python -m scripts.demo
-python -m unittest discover -s tests -v
-python -m scripts.check_deployment
 ```
 
-Setup asks for your full name and Jisr employee number once, then creates `.env.local` with both values and a random cron secret. It refuses to overwrite an existing file. If you already have `.env.local`, fill in both identity fields there instead. `.env.local` is excluded from Git and Vercel uploads. The demo simulates both working-day punches and a skipped Friday; it never contacts Jisr or Redis. There are no third-party runtime dependencies to install.
+This creates an ignored `.env.local` with separate random `ADMIN_SECRET` and `CRON_SECRET` values. It does not overwrite an existing file. For an existing installation, add `ADMIN_SECRET` manually using a new random value:
 
-```dotenv
-EMPLOYEE_FULL_NAME="Your Full Name"
-JISR_EMPLOYEE_CODE="00123"
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-The employee number identifies your record in Jisr. Use the Jisr employee number rather than a national ID/Iqama number or the internal employee UUID.
-
-For local commands, `.env.local` supports `KEY=value` and JSON-style double-quoted strings. Values already set in the shell take precedence. No shell interpolation is performed.
-
-## Add the APIs later
-
-Fill in `.env.local`, then copy the values into Vercel's **Production Environment Variables**. Vercel does not receive `.env.local` through deployment.
+Copy the values into **Vercel Production Environment Variables**, then redeploy. `.env.local` is excluded from Git and Vercel uploads.
 
 | Variable | Purpose |
 | --- | --- |
-| `EMPLOYEE_FULL_NAME` | Required exact English or Arabic full name as stored in Jisr. |
-| `CRON_SECRET` | Random secret generated by setup; at least 32 printable characters without whitespace. |
-| `JISR_BASE_URL` | Tenant's official API address. |
+| `ADMIN_SECRET` | Private dashboard access key, at least 32 printable characters; different from the cron secret. |
+| `CRON_SECRET` | Separate random secret authorizing the two Vercel cron routes. |
+| `JISR_BASE_URL` | Tenant's official Jisr API address. |
 | `JISR_SLUG` | Organization slug. |
-| `JISR_API_KEY`, `JISR_API_SECRET` | Scoped credentials supplied by the administrator. |
-| `JISR_TERMINAL_SN` | Serial assigned/accepted for this software source, not an invented physical-device identity. |
-| `JISR_SOFTWARE_SOURCE_CONFIRMED` | `true` once software-source compatibility is confirmed. |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Persistent duplicate prevention. Use the HTTPS REST credentials of a durable Upstash Redis database. |
-| `JISR_EMPLOYEE_CODE` | Required Jisr employee ID/number (**code**). Preserves leading zeros. |
-| `DRY_RUN` | Defaults to `true`; set `false` only when the integration is ready. |
-| `AGENT_ENABLED` | Defaults to `true`; set `false` to pause. |
-| `SKIP_DATES` | Optional additional days off, e.g. `2027-01-03,2027-01-04`. |
+| `JISR_API_KEY`, `JISR_API_SECRET` | Scoped organization credentials. |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | HTTPS REST credentials for persistent connections, sessions and duplicate prevention. |
+| `JISR_TERMINAL_SN` | Serial assigned/accepted for this software attendance source. |
+| `JISR_SOFTWARE_SOURCE_CONFIRMED` | Set `true` after confirming that Jisr accepts this software source. |
+| `DRY_RUN` | Defaults to `true`. Set `false` to enable live scheduled submissions once configured. |
+| `AGENT_ENABLED` | Defaults to `true`. Set `false` to pause attendance automation. |
+| `SKIP_DATES` | Extra days off as comma-separated Riyadh dates, such as `2027-01-03,2027-01-04`. |
 
-Use a durable Redis database with eviction disabled. Losing reservation data during a punch window can remove duplicate protection. The implementation uses the [Upstash REST API](https://upstash.com/docs/redis/features/restapi).
+Dashboard access requires the admin key and Redis. **Connect additionally requires Jisr API access.** The app cannot report a successful connection while these services are missing. API secrets remain on the server.
 
-Once Jisr credentials are present, verify your name and employee number without writing attendance:
+The previous single-person `EMPLOYEE_FULL_NAME` / `JISR_EMPLOYEE_CODE` settings are now optional legacy CLI diagnostics. **Scheduled jobs use only people connected through the website.** Existing installations must connect their people in the new dashboard.
 
-```powershell
-python -m scripts.resolve_employee
-```
+## Jisr integration requirements
 
-The command confirms whether both values match the same active employee. Name matching tolerates letter case, Unicode normalization and extra whitespace, but does not guess partial or fuzzy names. The employee number must match exactly. Two employees can share the same name because the number distinguishes them. Missing fields, a mismatch, multiple records matching both fields, or incomplete pagination stop live submission. Every scheduled live run rechecks the pair; it does not trust a previous name-only cache.
+A Jisr administrator must supply an API key with employee-list and attendance-log permissions. See the [Jisr API setup guide](https://jisr.zendesk.com/hc/en-sa/articles/15530621047825-Open-APIs-for-Integrating-with-Jisr).
 
-If you change jobs or Jisr employee records, update both configured values and verify them before re-enabling live runs. Use a separate configured source per employee; this app is designed for one employee, not a shared multi-user attendance service.
+The [official Jisr specification](https://openapi.jisr.net/index.html) documents attendance **imports** with a source/device serial, source event ID, employee code and timestamp. It does not document separate employee check-in/check-out APIs or guarantee support for unattended software-generated punches. Confirm software-source compatibility and the assigned source serial with Jisr before enabling live submissions. Jisr's shift rules determine how the raw events are classified.
 
-## Vercel configuration and deployment
+The specification lists `https://api.jisr.net`, Saudi-hosted `https://api.jisr.net.sa/api`, and separately `https://apis.jisr.net/api`. All three are accepted by the app; confirm the correct one for your tenant. They are not assumed interchangeable. [Detailed API notes](docs/research/jisr-api-notes.md).
 
-`vercel.json` uses the supported [file-based Python function runtime](https://vercel.com/docs/functions/runtimes/python/api-directory), with framework **Other**, Python **3.12**, and a 60-second invocation limit. Static output is restricted to `public/`, which contains the service landing page; application source is not the static output directory. Shared logic is in `agent/`. It has no background loop, local database, or filesystem writes at runtime.
+## Vercel deployment
 
-| Job | Riyadh time | Vercel cron, in UTC |
+Use framework **Other**, project root this folder, Python **3.12**, and the repository's `vercel.json`. Static output is restricted to `public/`; shared Python modules are not served as static files. The API files use Vercel's supported [file-based Python runtime](https://vercel.com/docs/functions/runtimes/python/api-directory). No third-party runtime packages are required.
+
+| Route | Riyadh time | UTC cron |
 | --- | --- | --- |
 | `/api/check_in` | 09:30 | `30 6 * * 0-4,6` |
 | `/api/check_out` | 18:00 | `0 15 * * 0-4,6` |
 
-Use **Vercel Pro or Enterprise** for minute-level scheduling. Hobby runs within the scheduled UTC hour and cannot meet this schedule reliably. Even Pro cron is best effort, not a guarantee of exact-second execution. Each route accepts a punch only during the two minutes beginning at its intended time. Delayed Hobby calls will usually be skipped. See [Vercel's plan limits](https://vercel.com/docs/cron-jobs/usage-and-pricing).
-
-1. Import this project into Vercel or link it with the Vercel CLI. Select **Other** for framework and use this folder as the root. Leave dashboard build/output overrides unset; the repository sets the output directory to `public`.
-2. Set Production environment variables, starting with `DRY_RUN=true` and the generated `CRON_SECRET`.
-3. Run `python -m scripts.check_deployment`. This checks local schedules, Python version, entrypoints and configuration; it is **not** a Vercel build.
-4. Once authenticated and linked to the correct Vercel project, run a real build:
-
-   ```powershell
-   npx vercel@latest pull --environment=production
-   npx vercel@latest build --prod
-   ```
-
-5. Review the build, then deploy production with `npx vercel@latest deploy --prebuilt --prod`, or deploy from your connected Git repository. Production deployment is required for cron execution.
-6. Check `/api/health`, both registered cron jobs, and dry-run runtime logs. Health only confirms the app responds; it does not verify Jisr access.
-7. Run `python -m scripts.check_deployment --live` to check live configuration from `.env.local` and your shell. It does not call Jisr or verify the subscription plan. Then set `DRY_RUN=false` in Vercel and redeploy.
-
-The CLI build/deploy commands above are instructions, not commands already run for this project. No Vercel project was created, linked or deployed during implementation.
-
-Vercel supplies `Authorization: Bearer <CRON_SECRET>` to cron routes. Missing or incorrect authorization is rejected. Preview/local environments cannot perform live punches; Vercel sets `VERCEL_ENV=production` on production deployments. Do not manually set that system variable. [Cron execution and security behavior](https://vercel.com/docs/cron-jobs/manage-cron-jobs).
-
-## Reliability and operations
-
-- Friday is excluded in both cron expressions and Python. `SKIP_DATES` adds dates; public holidays and approved leave are not automatically synchronized.
-- Each punch uses the invocation's actual timestamp. A delayed request is not backdated to 09:30 or 18:00.
-- Redis atomically reserves each employee/date/action before submission. Reservations survive redeployments and expire after seven days. A repeat request returns `duplicate_suppressed`, which means an attempt exists, not that attendance succeeded.
-- Jisr acceptance is asynchronous. An `accepted` response means queued for processing; it does not mean attendance is confirmed.
-- Network timeouts and failed submissions are not retried automatically. A write may have reached Jisr even when its response was lost. The reservation is retained so a duplicate invocation cannot blindly submit again.
-- If the worker crashes after reservation but before sending, the event may be missed. If it crashes after sending, the outcome may be unknown. This favors suppressing duplicate punches over automatically retrying uncertain writes. It does not guarantee exactly-once attendance.
-- Vercel can miss or duplicate runs and does not retry failed cron calls. Monitor runtime logs around both daily times. Check Jisr for failures before deciding how to correct attendance; do not delete reservations and retry blindly.
-- No API response bodies, tokens, or full names are logged. No credentials belong in source control.
-
-After allowing time for Jisr processing, use the read-only verification command:
+**Vercel Pro or Enterprise is needed for minute-level scheduling.** Hobby runs within the scheduled UTC hour and cannot reliably meet these times. Cron delivery is best effort, and this app skips calls outside the two-minute window beginning at each intended time. [Plan limits](https://vercel.com/docs/cron-jobs/usage-and-pricing).
 
 ```powershell
-python -m scripts.verify_attendance --date 2026-12-26
+python -m unittest discover -s tests -v
+python -m scripts.check_deployment
+python -m scripts.check_deployment --live
 ```
 
-It checks successful and failed imports for this employee and the two stable software source IDs. It filters by the configured source serial when present in the response. A `_source_unverified` result means Jisr did not provide enough source information to prove that the matching record came from this agent. `not_found_or_pending` is also inconclusive. Check the Jisr attendance screen for final check-in/check-out classification and the correct local time. Timezone interpretation, rate quotas, token expiry and server-side deduplication are not fully specified by the public API and must be checked with the tenant during integration testing.
+The checker validates local files and configuration; `--live` also checks server settings from `.env.local` and your shell. It does not authenticate against Jisr or perform a Vercel build. Once authenticated and linked to the correct Vercel project, a real build/deploy can use:
 
-## Files
+```powershell
+npx vercel@latest pull --environment=production
+npx vercel@latest build --prod
+npx vercel@latest deploy --prebuilt --prod
+```
 
-- `api/`: protected cron endpoints and public health response.
-- `agent/`: configuration, schedule, API adapter, HTTP transport and persistent reservation logic.
-- `scripts/`: setup, offline demo, employee resolution, processing verification and deployment checks.
-- `tests/`: mocked unit tests; no external writes.
-- `docs/research/`: cited Jisr findings and unresolved integration details.
+Start in dry-run mode, connect and verify people, inspect production cron registration and logs, then configure live mode and redeploy. Vercel sets `VERCEL_ENV=production` automatically. Preview/local environments cannot send live scheduled punches. API checks and tests use mocks; live tenant access remains unverified until credentials are supplied.
+
+For local website development with your configured APIs:
+
+```powershell
+python -m scripts.dev_server
+```
+
+Open `http://127.0.0.1:8765`. This serves the dashboard and management APIs; it does not run cron jobs. `python -m scripts.demo` previews the schedule offline without API calls.
+
+## Reliability and processing status
+
+- Each scheduled run reads saved people and fetches the active employee directory once. Saved name, email, employee code and UUID must still match. A mismatch blocks that person while other verified people can proceed.
+- The verified batch is reserved atomically in Redis, then sent to Jisr in one request (at most 100 punches). A durable counter assigns unique source IDs across people. Each employee/date/action has a seven-day duplicate reservation, compatible with previous single-person reservations.
+- Reservations are never automatically released after a timeout: Jisr may have received the request even if its response was lost. These outcomes are shown as unknown. A crash before sending can cause a missed event. This is duplicate suppression, not a guarantee of exactly-once attendance.
+- Use a durable Redis database with eviction disabled. Do not reset its source counter, delete active reservations, or move an active integration to an empty database without reconciliation.
+- A disconnected person is excluded from future reservations. An already in-flight request can still finish. Disconnecting does not cancel a punch already received by Jisr.
+- Friday and `SKIP_DATES` are skipped. Holidays and approved leave are not synchronized automatically. Actual invocation timestamps are used; late calls are not backdated.
+- Vercel may miss or duplicate runs and does not retry failed cron calls. Inspect runtime logs and Jisr around both scheduled times. Queued acceptance is not proof of final shift classification.
+
+Inspect asynchronous results for a connected person using the source IDs stored for that day:
+
+```powershell
+python -m scripts.verify_attendance --employee-code 00123 --date 2026-12-26
+```
+
+`not_submitted`, `not_found_or_pending`, and `_source_unverified` are inconclusive about final attendance. The last means the API did not return enough source information to identify the record conclusively. Confirm the final local time and check-in/out classification in Jisr. Public documentation does not fully specify rate quotas, token lifetime, timezone interpretation or server deduplication.
+
+## Main files
+
+- `public/`: responsive connection form and private people list.
+- `api/session.py`, `api/people.py`: dashboard APIs.
+- `agent/dashboard.py`, `agent/registry.py`: authentication, identity verification flow and persistence.
+- `agent/batch_service.py`, `agent/jisr.py`: scheduled batch submission and Jisr adapter.
+- `tests/`: offline tests; no actual attendance writes.

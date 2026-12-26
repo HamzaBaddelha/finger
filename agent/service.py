@@ -16,6 +16,7 @@ def run(action, settings, *, now=None, client=None, store=None):
     if settings.dry_run:
         return {"status": "dry_run", "action": action,
                 "occurred_at": local.isoformat(), "writes_performed": False}
+    settings.validate_identity()
     settings.validate_live()
     if client is None:
         from agent.jisr import JisrClient

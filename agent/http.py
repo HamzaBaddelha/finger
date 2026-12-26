@@ -6,7 +6,7 @@ import os
 
 from agent.config import Settings
 from agent.errors import ConfigurationError, UpstreamError
-from agent.service import run
+from agent.batch_service import run_scheduled as run
 
 logger = logging.getLogger("jisr_agent")
 if not logger.handlers:
