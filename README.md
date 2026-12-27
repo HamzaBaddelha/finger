@@ -37,7 +37,7 @@ Copy the values into **Vercel Production Environment Variables**, then redeploy.
 | `JISR_BASE_URL` | Defaults to `https://apis.jisr.net/api`, the official OpenAPI server. Override if Jisr assigns another supported address to your tenant. |
 | `JISR_SLUG` | Organization slug. |
 | `JISR_API_KEY`, `JISR_API_SECRET` | Scoped organization credentials. |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | HTTPS REST credentials for persistent connections, sessions and duplicate prevention. |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | HTTPS REST credentials for persistent connections, sessions and duplicate prevention. Vercel Marketplace's `KV_REST_API_URL` and `KV_REST_API_TOKEN` pair is also supported. |
 | `JISR_TERMINAL_SN` | Serial assigned/accepted for this software attendance source. |
 | `JISR_SOFTWARE_SOURCE_CONFIRMED` | Set `true` after confirming that Jisr accepts this software source. |
 | `DRY_RUN` | Defaults to `true`. Set `false` to enable live scheduled submissions once configured. |
@@ -46,12 +46,14 @@ Copy the values into **Vercel Production Environment Variables**, then redeploy.
 
 Dashboard access requires the admin key and Redis. **Connect additionally requires Jisr API access.** The app cannot report a successful connection while these services are missing. API secrets remain on the server.
 
+For Upstash installed through Vercel Marketplace, use its managed `KV_REST_API_URL` and `KV_REST_API_TOKEN` variables directly so credential rotation remains managed by the integration. Leave both `UPSTASH_REDIS_REST_*` variables absent or empty. If either explicit Upstash value is nonempty, the app selects that pair and requires both values; it never mixes a URL and token from different pairs. The read-only `KV_REST_API_READ_ONLY_TOKEN` is not used because sessions and saved connections require writes.
+
 ### Fix the workspace access-key error
 
 If the login form says `Set ADMIN_SECRET to a random access key of at least 32 characters`, the deployed server needs configuration. Changing what you type into the form cannot fix a missing server setting.
 
 1. Open `.env.local` created by `python -m scripts.setup` and copy the value after `ADMIN_SECRET=`.
-2. In the Vercel project serving this workspace, open **Settings → Environment Variables**. Set `ADMIN_SECRET` to that value for **Production**. Add the Upstash REST URL and token as well; the workspace stores login sessions in Redis.
+2. In the Vercel project serving this workspace, open **Settings → Environment Variables**. Set `ADMIN_SECRET` to that value for **Production**. Connect an Upstash database through Marketplace or add its REST URL and write token as described above; the workspace stores login sessions in Redis.
 3. Redeploy the project so the new environment variables take effect.
 4. Paste the same `ADMIN_SECRET` value into **Workspace access key** and click **Open workspace**. Paste only the value, without `ADMIN_SECRET=` or quotation marks.
 

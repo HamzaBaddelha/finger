@@ -159,6 +159,62 @@ class ConfigurationTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ConfigurationError):
                 live_settings(redis_url=url).validate_live()
 
+    def test_marketplace_redis_pair_is_used_when_canonical_pair_is_absent_or_empty(self):
+        marketplace = {"KV_REST_API_URL": "https://marketplace.upstash.io/",
+                       "KV_REST_API_TOKEN": "marketplace-test-token"}
+        for canonical in ({}, {"UPSTASH_REDIS_REST_URL": "", "UPSTASH_REDIS_REST_TOKEN": ""}):
+            with self.subTest(canonical=canonical):
+                settings = Settings.from_env(marketplace | canonical)
+                settings.validate_storage()
+                self.assertEqual(settings.redis_url, "https://marketplace.upstash.io")
+                self.assertEqual(settings.redis_token, "marketplace-test-token")
+                self.assertNotIn("marketplace-test-token", repr(settings))
+
+    def test_explicit_upstash_pair_takes_precedence_over_marketplace(self):
+        settings = Settings.from_env({
+            "UPSTASH_REDIS_REST_URL": "https://canonical.upstash.io/",
+            "UPSTASH_REDIS_REST_TOKEN": "canonical-test-token",
+            "KV_REST_API_URL": "https://marketplace.upstash.io",
+            "KV_REST_API_TOKEN": "marketplace-test-token",
+        })
+        settings.validate_storage()
+        self.assertEqual(settings.redis_url, "https://canonical.upstash.io")
+        self.assertEqual(settings.redis_token, "canonical-test-token")
+
+    def test_partial_canonical_redis_pair_never_borrows_from_marketplace(self):
+        marketplace = {"KV_REST_API_URL": "https://marketplace.upstash.io",
+                       "KV_REST_API_TOKEN": "marketplace-test-token"}
+        for canonical in (
+            {"UPSTASH_REDIS_REST_URL": "https://canonical.upstash.io"},
+            {"UPSTASH_REDIS_REST_TOKEN": "canonical-test-token"},
+            {"UPSTASH_REDIS_REST_URL": "https://canonical.upstash.io", "UPSTASH_REDIS_REST_TOKEN": ""},
+            {"UPSTASH_REDIS_REST_URL": "", "UPSTASH_REDIS_REST_TOKEN": "canonical-test-token"},
+        ):
+            with self.subTest(canonical=canonical):
+                settings = Settings.from_env(marketplace | canonical)
+                with self.assertRaises(ConfigurationError):
+                    settings.validate_storage()
+                self.assertEqual(settings.redis_url, canonical.get("UPSTASH_REDIS_REST_URL", ""))
+                self.assertEqual(settings.redis_token, canonical.get("UPSTASH_REDIS_REST_TOKEN", ""))
+
+    def test_partial_marketplace_redis_pair_is_rejected(self):
+        for env in ({"KV_REST_API_URL": "https://marketplace.upstash.io"},
+                    {"KV_REST_API_TOKEN": "marketplace-test-token"}):
+            with self.subTest(env=env):
+                with self.assertRaises(ConfigurationError):
+                    Settings.from_env(env).validate_storage()
+
+    def test_read_only_marketplace_token_is_never_selected(self):
+        env = {"KV_REST_API_URL": "https://marketplace.upstash.io",
+               "KV_REST_API_READ_ONLY_TOKEN": "read-only-test-token"}
+        settings = Settings.from_env(env)
+        self.assertEqual(settings.redis_token, "")
+        with self.assertRaises(ConfigurationError):
+            settings.validate_storage()
+        settings = Settings.from_env(env | {"KV_REST_API_TOKEN": "write-test-token"})
+        settings.validate_storage()
+        self.assertEqual(settings.redis_token, "write-test-token")
+
     def test_header_injection_rejected_and_secrets_hidden_from_repr(self):
         with self.assertRaises(ConfigurationError):
             live_settings(jisr_api_key="key\nInjected: value").validate_live()

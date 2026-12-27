@@ -40,6 +40,13 @@ class Settings:
                                    env.get("SKIP_DATES", "").split(",") if x.strip())
         except ValueError:
             raise ConfigurationError("SKIP_DATES must contain YYYY-MM-DD dates.") from None
+        redis_url = env.get("UPSTASH_REDIS_REST_URL", "")
+        redis_token = env.get("UPSTASH_REDIS_REST_TOKEN", "")
+        if not redis_url and not redis_token:
+            # Vercel Marketplace manages this pair, including token rotation.
+            # Select a complete namespace; never combine two databases' values.
+            redis_url = env.get("KV_REST_API_URL", "")
+            redis_token = env.get("KV_REST_API_TOKEN", "")
         return cls(
             full_name=env.get("EMPLOYEE_FULL_NAME", "").strip(),
             employee_code=env.get("JISR_EMPLOYEE_CODE", "").strip(),
@@ -54,8 +61,8 @@ class Settings:
             jisr_api_secret=env.get("JISR_API_SECRET", ""),
             jisr_terminal_sn=env.get("JISR_TERMINAL_SN", "").strip(),
             software_source_confirmed=boolean(env, "JISR_SOFTWARE_SOURCE_CONFIRMED", False),
-            redis_url=env.get("UPSTASH_REDIS_REST_URL", "").rstrip("/"),
-            redis_token=env.get("UPSTASH_REDIS_REST_TOKEN", ""),
+            redis_url=redis_url.rstrip("/"),
+            redis_token=redis_token,
             vercel_env=env.get("VERCEL_ENV", ""),
         )
 
