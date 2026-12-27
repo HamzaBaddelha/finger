@@ -46,6 +46,27 @@ Copy the values into **Vercel Production Environment Variables**, then redeploy.
 
 Dashboard access requires the admin key and Redis. **Connect additionally requires Jisr API access.** The app cannot report a successful connection while these services are missing. API secrets remain on the server.
 
+### Fix the workspace access-key error
+
+If the login form says `Set ADMIN_SECRET to a random access key of at least 32 characters`, the deployed server needs configuration. Changing what you type into the form cannot fix a missing server setting.
+
+1. Open `.env.local` created by `python -m scripts.setup` and copy the value after `ADMIN_SECRET=`.
+2. In the Vercel project serving this workspace, open **Settings → Environment Variables**. Set `ADMIN_SECRET` to that value for **Production**. Add the Upstash REST URL and token as well; the workspace stores login sessions in Redis.
+3. Redeploy the project so the new environment variables take effect.
+4. Paste the same `ADMIN_SECRET` value into **Workspace access key** and click **Open workspace**. Paste only the value, without `ADMIN_SECRET=` or quotation marks.
+
+The Jisr API key and API secret belong in `JISR_API_KEY` and `JISR_API_SECRET` on the server. They are separate from the workspace access key. Never commit `.env.local` or any of these secret values. A Git push updates code; it does not upload `.env.local` or configure Vercel environment variables.
+
+### Test the Jisr connection
+
+Set `JISR_SLUG` to the organization's Jisr subdomain, and confirm `JISR_BASE_URL` for that tenant. Supply the API key and secret in `.env.local` or your shell, then run:
+
+```powershell
+python -m scripts.check_jisr
+```
+
+This authenticates against Jisr and reads the active employee directory using the application's adapter. Success prints only the employee count. Missing configuration, rejected credentials, insufficient employee-list permissions and upstream failures return a nonzero exit code. Tokens and employee details are never printed. The check does not submit attendance or verify attendance-write permissions, Redis, or the deployed workspace. Use `--env-file PATH` for a different local configuration file; existing shell variables take precedence.
+
 The previous single-person `EMPLOYEE_FULL_NAME` / `JISR_EMPLOYEE_CODE` settings are now optional legacy CLI diagnostics. **Scheduled jobs use only people connected through the website.** Existing installations must connect their people in the new dashboard.
 
 ## Jisr integration requirements
