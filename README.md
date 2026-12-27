@@ -34,7 +34,7 @@ Copy the values into **Vercel Production Environment Variables**, then redeploy.
 | --- | --- |
 | `ADMIN_SECRET` | Private dashboard access key, at least 32 printable characters; different from the cron secret. |
 | `CRON_SECRET` | Separate random secret authorizing the two Vercel cron routes. |
-| `JISR_BASE_URL` | Tenant's official Jisr API address. |
+| `JISR_BASE_URL` | Defaults to `https://apis.jisr.net/api`, the official OpenAPI server. Override if Jisr assigns another supported address to your tenant. |
 | `JISR_SLUG` | Organization slug. |
 | `JISR_API_KEY`, `JISR_API_SECRET` | Scoped organization credentials. |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | HTTPS REST credentials for persistent connections, sessions and duplicate prevention. |
@@ -59,7 +59,7 @@ The Jisr API key and API secret belong in `JISR_API_KEY` and `JISR_API_SECRET` o
 
 ### Test the Jisr connection
 
-Set `JISR_SLUG` to the organization's Jisr subdomain, and confirm `JISR_BASE_URL` for that tenant. Supply the API key and secret in `.env.local` or your shell, then run:
+Set `JISR_SLUG` to the organization's Jisr subdomain. `JISR_BASE_URL` defaults to `https://apis.jisr.net/api`; use an explicit override if Jisr assigns a different supported endpoint to your tenant. Supply the API key and secret in `.env.local` or your shell, then run:
 
 ```powershell
 python -m scripts.check_jisr
@@ -75,7 +75,7 @@ A Jisr administrator must supply an API key with employee-list and attendance-lo
 
 The [official Jisr specification](https://openapi.jisr.net/index.html) documents attendance **imports** with a source/device serial, source event ID, employee code and timestamp. It does not document separate employee check-in/check-out APIs or guarantee support for unattended software-generated punches. Confirm software-source compatibility and the assigned source serial with Jisr before enabling live submissions. Jisr's shift rules determine how the raw events are classified.
 
-The specification lists `https://api.jisr.net`, Saudi-hosted `https://api.jisr.net.sa/api`, and separately `https://apis.jisr.net/api`. All three are accepted by the app; confirm the correct one for your tenant. They are not assumed interchangeable. [Detailed API notes](docs/research/jisr-api-notes.md).
+The app defaults to `https://apis.jisr.net/api`, the official specification's `servers` URL. Authentication and active-employee reads were verified against this endpoint on 27 December 2026. For a tenant assigned the Saudi-hosted endpoint, explicitly set `JISR_BASE_URL=https://api.jisr.net.sa/api`. The older documented `https://api.jisr.net` remains allowed for existing configurations, but failed DNS resolution during that verification. Confirm your tenant's assigned endpoint; these addresses are not assumed interchangeable. [Detailed API notes](docs/research/jisr-api-notes.md).
 
 ## Vercel deployment
 
@@ -102,7 +102,7 @@ npx vercel@latest build --prod
 npx vercel@latest deploy --prebuilt --prod
 ```
 
-Start in dry-run mode, connect and verify people, inspect production cron registration and logs, then configure live mode and redeploy. Vercel sets `VERCEL_ENV=production` automatically. Preview/local environments cannot send live scheduled punches. API checks and tests use mocks; live tenant access remains unverified until credentials are supplied.
+Start in dry-run mode, connect and verify people, inspect production cron registration and logs, then configure live mode and redeploy. Vercel sets `VERCEL_ENV=production` automatically. Preview/local environments cannot send live scheduled punches. Automated unit tests use mocks; run `python -m scripts.check_jisr` with each deployment's configuration to verify its actual authentication and employee-list access. A successful connection check does not verify attendance writes or the deployed workspace.
 
 For local website development with your configured APIs:
 

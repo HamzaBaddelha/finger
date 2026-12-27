@@ -95,6 +95,19 @@ class ScheduleTests(unittest.TestCase):
 
 
 class ConfigurationTests(unittest.TestCase):
+    def test_default_jisr_endpoint_uses_official_spec_server_and_allows_tenant_overrides(self):
+        expected = "https://apis.jisr.net/api"
+        self.assertEqual(Settings().jisr_base_url, expected)
+        self.assertEqual(Settings.from_env({}).jisr_base_url, expected)
+        for url in (expected, "https://api.jisr.net.sa/api", "https://api.jisr.net"):
+            with self.subTest(url=url):
+                settings = Settings.from_env({
+                    "JISR_BASE_URL": url + "/", "JISR_SLUG": "example",
+                    "JISR_API_KEY": "test-key", "JISR_API_SECRET": "test-secret",
+                })
+                self.assertEqual(settings.jisr_base_url, url)
+                settings.validate_jisr()
+
     def test_empty_environment_defaults_to_dry_run(self):
         settings = Settings.from_env({})
         self.assertTrue(settings.dry_run)

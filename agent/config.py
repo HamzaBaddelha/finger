@@ -22,7 +22,7 @@ class Settings:
     enabled: bool = True
     dry_run: bool = True
     skip_dates: frozenset[date] = frozenset()
-    jisr_base_url: str = "https://api.jisr.net"
+    jisr_base_url: str = "https://apis.jisr.net/api"
     jisr_slug: str = ""
     jisr_api_key: str = field(default="", repr=False)
     jisr_api_secret: str = field(default="", repr=False)
@@ -48,7 +48,7 @@ class Settings:
             enabled=boolean(env, "AGENT_ENABLED", True),
             dry_run=boolean(env, "DRY_RUN", True),
             skip_dates=skip_dates,
-            jisr_base_url=env.get("JISR_BASE_URL", "https://api.jisr.net").rstrip("/"),
+            jisr_base_url=env.get("JISR_BASE_URL", "https://apis.jisr.net/api").rstrip("/"),
             jisr_slug=env.get("JISR_SLUG", "").strip(),
             jisr_api_key=env.get("JISR_API_KEY", ""),
             jisr_api_secret=env.get("JISR_API_SECRET", ""),

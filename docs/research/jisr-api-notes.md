@@ -16,4 +16,6 @@ The attendance endpoint imports source/device punches. `terminal_sn` identifies 
 
 HTTP 201 means accepted for background processing, not successfully recorded attendance. Read the processing results later. No duplicate suppression, rate quota, token lifetime, or interpretation of offsetless timestamps is guaranteed in this specification. The adapter sends timezone-aware timestamps and does not retry writes automatically.
 
-The specification description lists `https://api.jisr.net` for AWS and `https://api.jisr.net.sa/api/` for Saudi hosting; its `servers` field separately lists `https://apis.jisr.net/api`. Confirm the correct tenant endpoint with Jisr rather than treating these as interchangeable.
+The specification's `servers` field lists `https://apis.jisr.net/api`, which is now the application's default `JISR_BASE_URL`. On 27 December 2026, a live read-only check verified authentication and active-employee lookup through that endpoint. This check did not submit attendance or verify attendance-write permissions.
+
+The specification description also lists `https://api.jisr.net.sa/api/` for Saudi hosting and the older `https://api.jisr.net` AWS address. Set `JISR_BASE_URL=https://api.jisr.net.sa/api` explicitly when Jisr assigns that endpoint to your tenant. The older AWS address failed DNS resolution during the live check; it remains in the allowlist for compatibility with existing configurations. Confirm the correct tenant endpoint with Jisr rather than treating these as interchangeable.
